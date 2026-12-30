@@ -1,0 +1,25 @@
+# Added to ../compose.yaml by test.sh. Nothing is published to the host, so the application can keep running.
+services:
+  api:
+    ports: !reset []
+
+  web:
+    ports: !reset []
+
+  browser:
+    build:
+      context: ./frontend
+      target: test
+    profiles: [test]
+    network_mode: service:web # so the browser opens http://localhost:3000, as a user does
+    init: true
+    shm_size: 1gb
+    environment:
+      API_URL: http://api:8080
+      RESULTS_DIR: /results
+      SUITE: ${SUITE:-}
+      EXPECTED_STATE: ${EXPECTED_STATE:-}
+    volumes:
+      - ./e2e:/app/frontend/e2e:ro
+      - ./test-results:/results
+    entrypoint: ["npx", "playwright", "test", "--config", "e2e/playwright.config.ts"]
