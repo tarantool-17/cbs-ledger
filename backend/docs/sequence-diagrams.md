@@ -6,12 +6,16 @@ How each implemented endpoint works. "Client" is the browser or any API caller; 
 - [Commit](#commit): `POST /api/suspenses/{reference}/commit`
 - [Unwind](#unwind): `POST /api/suspenses/{reference}/unwind`
 - [Two writes at the same time](#two-writes-at-the-same-time)
+- [Connection lost during a write](#connection-lost-during-a-write)
 - [Read the balances](#read-the-balances): `GET /api/ledger`
 - [List transactions](#list-transactions): `GET /api/suspenses`
 - [Health](#health): `GET /health`
 - [Startup](#startup)
 
-In every write, an unexpected failure rolls the transaction back and returns 500 `internal_error`.
+Not repeated in every diagram:
+
+- If the database is unavailable, every `/api` request returns 503 `ledger_unavailable`. Any other unexpected failure returns 500 `internal_error`. An unfinished transaction is rolled back.
+- Every creation, commit and unwind writes one log line with its outcome.
 
 ## Reserve money
 
@@ -160,6 +164,32 @@ sequenceDiagram
     DB-->>B: Locked, €300 available
     B->>DB: ROLLBACK, €500 does not fit
     Note over B: Returns 409 insufficient_funds
+```
+
+## Connection lost during a write
+
+The API cannot know whether the `COMMIT` arrived, so it does not guess or retry. Repeating the request is always safe.
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant API
+    participant DB as PostgreSQL
+
+    Client->>API: POST /api/suspenses/TX-001/commit
+    API->>DB: Lock, check and save changes
+    API-xDB: COMMIT, then the connection is lost
+    API-->>Client: 503 ledger_unavailable
+    Client->>API: Same request again
+    API->>DB: Lock and find TX-001
+    alt The first COMMIT was stored
+        DB-->>API: Already Committed
+        API-->>Client: 200, nothing changes again
+    else It was not stored
+        DB-->>API: Still an active suspense
+        API->>DB: Save changes and COMMIT
+        API-->>Client: 200, money moves now
+    end
 ```
 
 ## Read the balances
