@@ -39,7 +39,7 @@ Database contents SHALL be kept in a named volume that survives `docker compose 
 
 #### Scenario: Clean reset
 - **WHEN** the stack is stopped with `docker compose down -v` and started again
-- **THEN** the database starts empty
+- **THEN** the ledger has its initial balance and no transactions
 
 ### Requirement: Recovery after a crash
 Every long-running service SHALL restart automatically after an unexpected exit (NFR-01).
