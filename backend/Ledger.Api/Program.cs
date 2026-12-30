@@ -1,3 +1,6 @@
+using Ledger.Api;
+using Ledger.Api.Data;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -5,8 +8,22 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Ledger")
     ?? throw new InvalidOperationException("Connection string 'Ledger' is not configured.");
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+builder.Services.AddDbContext<LedgerDb>((services, options) => options.UseNpgsql(services.GetRequiredService<NpgsqlDataSource>()));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<LedgerService>();
 
 var app = builder.Build();
+
+// Runs before the API accepts requests. The first migration also creates the initial balance.
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await scope.ServiceProvider.GetRequiredService<LedgerDb>().Database.MigrateAsync();
+}
+
+app.UseExceptionHandler(handler => handler.Run(context =>
+    ErrorCodes.ToProblem(ErrorCodes.InternalError).ExecuteAsync(context)));
+
+app.MapLedger();
 
 app.MapGet("/health", async (NpgsqlDataSource db, ILogger<Program> log, CancellationToken ct) =>
 {
