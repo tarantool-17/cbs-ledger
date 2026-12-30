@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./test.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: test-results/
+
+  contract-and-documents:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: npx --yes @redocly/cli@2.99.0 lint contracts/openapi.yaml
+      - run: ./check-docs.sh
+
+  load-and-crash:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TARGET_MS: 1000 # shared CI machines are slow and uneven; the local target is 200
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./backend/check.sh
