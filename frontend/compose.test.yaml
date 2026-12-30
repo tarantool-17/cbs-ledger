@@ -1,0 +1,14 @@
+name: cbs-ledger-frontend-tests
+
+services:
+  tests:
+    build:
+      context: .
+      target: test
+    init: true
+    shm_size: 1gb # Chromium needs more than Docker's default
+    environment:
+      RESULTS_DIR: /results
+    volumes:
+      - ../contracts:/app/contracts:ro
+      - ../test-results:/results
