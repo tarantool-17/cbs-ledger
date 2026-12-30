@@ -25,9 +25,7 @@
 
 **Suites run at the same time.** Each has its own project and database. Their output goes to a log file per suite, and the command prints a summary and the full log of any suite that failed.
 
-**Load and crash checks stay separate.** They measure time, so they should not compete with the tests. The README describes them, and CI runs them in their own job with a target of 1,000 ms, because shared CI machines are slow and uneven. The 200 ms target remains the local default.
-
-**CI calls the same scripts as people do**, so a failure can be reproduced locally. The workflow has read-only access to the repository.
+**Load and crash checks stay separate.** They measure time, so they should not compete with the tests. The README describes them.
 
 **`REQUIREMENTS.md` is separate from the README**, so that both stay short. The brief itself is not in the repository, so each row restates the requirement in a few words.
 
@@ -37,4 +35,4 @@
 
 - [The first test run downloads about 2 GB] → The README says so.
 - [Three suites at once need memory] → They run together in about 4 GB. `./test.sh backend` runs a single suite.
-- [Mapping files go out of date] → A check in CI fails if a file named in `REQUIREMENTS.md` does not exist.
+- [Mapping files go out of date] → `./check-docs.sh` fails if a file linked from `REQUIREMENTS.md` does not exist.

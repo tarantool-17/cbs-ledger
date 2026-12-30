@@ -1,10 +1,9 @@
-# Spec Delta
+# project-verification Specification
 
 ## Purpose
-
 Lets anyone with Docker check that the complete project works, and find the implementation and evidence behind each requirement.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: One test command
 `./test.sh` in the repository root SHALL run all API, browser and end-to-end tests, needing only Docker and Compose on the machine.
@@ -41,13 +40,6 @@ The end-to-end tests SHALL use the brief's visible labels in a real browser agai
 #### Scenario: Stop and start
 - **WHEN** the containers are removed and created again without deleting the data
 - **THEN** the browser shows the same balances and transactions as before
-
-### Requirement: Automatic checks
-Every pull request and every change to `main` SHALL run the tests, the contract check, and the load and crash checks, and keep the reports.
-
-#### Scenario: Pull request
-- **WHEN** a pull request is opened or updated
-- **THEN** the result of each check appears on it, and the reports can be downloaded
 
 ### Requirement: Evidence for each requirement
 The repository SHALL map every numbered requirement of the brief to its implementation and its tests, and name anything that is incomplete.
