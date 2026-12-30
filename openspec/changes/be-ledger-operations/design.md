@@ -44,3 +44,4 @@
 - [Stored totals could drift from the suspenses] → They change only together in one transaction, and tests compare them after every concurrency scenario.
 - [A failure returns 500 where the contract says 503] → Known gap until `be-reliability`; financial state stays correct either way.
 - [Concurrency tests may pass by luck] → Repeat each race many times, and confirm once that the tests fail with the lock removed.
+- [A path containing `%00` gets a 400 without the contract's error body] → Accepted. The web server refuses it as malformed HTTP before any application code runs.
