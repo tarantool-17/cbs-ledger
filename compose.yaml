@@ -21,7 +21,7 @@ services:
     build: ./backend
     restart: unless-stopped
     environment:
-      ConnectionStrings__Ledger: Host=db;Database=ledger;Username=ledger;Password=ledger;Timeout=5
+      ConnectionStrings__Ledger: Host=db;Database=ledger;Username=ledger;Password=ledger;Timeout=5;Command Timeout=5;GSS Encryption Mode=Disable
     ports:
       - "8080:8080"
     depends_on:
