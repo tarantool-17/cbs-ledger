@@ -1,6 +1,6 @@
 # Backend
 
-.NET 10 API. All money movement is in `Ledger.Api/LedgerService.cs`.
+.NET 10 API. All money movement is in `Ledger.Api/LedgerService.cs`. [Sequence diagrams](docs/sequence-diagrams.md) show how each endpoint works.
 
 ```sh
 ./test.sh                              # all tests, in containers; writes ../test-results/backend.trx
