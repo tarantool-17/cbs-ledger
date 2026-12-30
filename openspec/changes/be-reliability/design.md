@@ -20,13 +20,13 @@
 
 **No retries on the server.** After a lost connection, the server cannot know whether the operation was stored. Every operation is safe to repeat, so the client does it.
 
-**Timeouts in the connection string.** 5 seconds to connect and 10 to answer. A write waiting for the ledger lock counts towards the 10 seconds, which is far above the expected wait.
+**Timeouts in the connection string.** 5 seconds to connect and 5 to answer. After an unanswered command the driver spends up to 5 more seconds trying to cancel it, so the worst case is about 10. (With 10 seconds to answer, a frozen database took just over 15.) A write waiting for the ledger lock counts towards the 5 seconds, which is far above the expected wait.
 
 **One log line per operation, written by the endpoint layer.** That is the only place that sees validation errors, business rejections, successes and failures alike. It is written after the commit, so a success line is never wrong. Rejections are logged as information, because they are normal business results; outages and bugs are logged as errors.
 
 **JSON logs.** They use .NET's built-in JSON formatter. It escapes line breaks and quotes, so a hostile reference cannot forge a line.
 
-**Quieter framework logs.** ASP.NET Core and EF Core log warnings and above. EF Core's own SQL error lines are switched off, because the exception is logged anyway and the first start always produces one harmless failure. GSS encryption is disabled in the connection string, which removes a missing-library message.
+**Quieter framework logs.** ASP.NET Core logs warnings and above. EF Core's own error lines are switched off, because every exception already reaches our handler and would be logged twice, and the first start always produces one harmless failure. GSS encryption is disabled in the connection string, which removes a missing-library message.
 
 **Test a lost confirmation with a small proxy.** The tests place a TCP proxy between the API and PostgreSQL. It can cut the connection just before or just after passing on the `COMMIT`. This is the only reliable way to hit that moment.
 
