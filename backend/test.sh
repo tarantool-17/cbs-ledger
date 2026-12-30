@@ -9,5 +9,5 @@ rm -f ../test-results/backend.trx
 compose() { docker compose -f compose.test.yaml "$@"; }
 trap 'compose down -v >/dev/null 2>&1' EXIT
 
-compose build --quiet tests
+compose build tests
 compose run --rm tests "$@"

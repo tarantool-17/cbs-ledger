@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Ledger.Api.Tests;
@@ -15,8 +16,13 @@ public abstract class LedgerTest : IAsyncLifetime
         ?? throw new InvalidOperationException("Set LEDGER_TEST_DB to a PostgreSQL connection string, or run backend/test.sh.");
 
     private readonly string _database = $"ledger_{Guid.NewGuid():N}";
-    private string ConnectionString =>
+    protected string ConnectionString =>
         new NpgsqlConnectionStringBuilder(Server) { Database = _database, MaxPoolSize = 20 }.ConnectionString;
+
+    /// <summary>What the API connects to. Tests can put something in between.</summary>
+    protected virtual string ApiConnectionString => ConnectionString;
+
+    protected LogLines Logs { get; } = new();
 
     private WebApplicationFactory<Program> _app = null!;
     protected HttpClient Api { get; private set; } = null!;
@@ -42,10 +48,9 @@ public abstract class LedgerTest : IAsyncLifetime
     private void StartApi()
     {
         _app = new WebApplicationFactory<Program>().WithWebHostBuilder(host => host
-            .UseSetting("ConnectionStrings:Ledger", ConnectionString)
+            .UseSetting("ConnectionStrings:Ledger", ApiConnectionString)
             .UseSetting("urls", "http://127.0.0.1:0")
-            .UseSetting("Logging:LogLevel:Default", "None")
-            .UseSetting("Logging:LogLevel:Microsoft.AspNetCore", "None"));
+            .ConfigureLogging(logging => logging.ClearProviders().AddProvider(Logs)));
         _app.UseKestrel();
         _app.StartServer();
         Api = new HttpClient(new ContractHandler(new SocketsHttpHandler())) { BaseAddress = _app.ClientOptions.BaseAddress };
