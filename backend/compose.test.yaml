@@ -1,0 +1,28 @@
+name: cbs-ledger-backend-tests
+
+services:
+  db:
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "max_connections=300", "-c", "fsync=off"] # throwaway data
+    environment:
+      POSTGRES_PASSWORD: test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    build:
+      context: .
+      target: test
+    environment:
+      LEDGER_TEST_DB: Host=db;Username=postgres;Password=test
+    volumes:
+      - ../contracts:/src/contracts:ro
+      - ../test-results:/results
+    depends_on:
+      db:
+        condition: service_healthy
