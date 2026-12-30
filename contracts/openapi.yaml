@@ -1,0 +1,260 @@
+openapi: 3.0.3
+info:
+  title: Simplified Ledger API
+  version: 1.0.0
+  description: |
+    A single EUR ledger. All amounts are JSON integers in cents (20000 is €200.00).
+
+    Every request is safe to repeat: replaying a successful creation, commit or unwind
+    returns the transaction and has no further financial effect.
+
+    Clients should choose messages by the `code` of an error, never by its `title`.
+servers:
+  - url: http://localhost:8080
+security: []
+tags:
+  - name: Ledger
+  - name: Suspenses
+paths:
+  /api/ledger:
+    get:
+      tags: [Ledger]
+      operationId: getLedger
+      summary: Get the current balances
+      responses:
+        '200':
+          description: Current balances
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ledger' }
+              examples:
+                initial:
+                  summary: Fresh installation
+                  value: { currency: EUR, bookedMinor: 100000, reservedMinor: 0, availableMinor: 100000 }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/suspenses:
+    get:
+      tags: [Suspenses]
+      operationId: listSuspenses
+      summary: List every transaction, newest first
+      responses:
+        '200':
+          description: All transactions, newest first, without pagination
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Transaction' }
+              examples:
+                empty:
+                  summary: No transactions
+                  value: []
+                mixed:
+                  summary: One active and one final transaction
+                  value:
+                    - { reference: TX-002, amountMinor: 5000, status: Committed, createdAt: '2026-01-15T10:05:00Z', completedAt: '2026-01-15T10:06:00Z' }
+                    - { reference: TX-001, amountMinor: 20000, status: Suspense, createdAt: '2026-01-15T10:00:00Z', completedAt: null }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Suspenses]
+      operationId: createSuspense
+      summary: Reserve an amount
+      description: |
+        Checks run in this order: body, reference, amount, existing reference, available funds.
+        Reusing a reference with a different amount is therefore always `reference_conflict`,
+        whether or not funds are sufficient, and a replay succeeds even if funds are now too low.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSuspense' }
+            example: { reference: TX-001, amountMinor: 20000 }
+      responses:
+        '201':
+          description: Suspense created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaction' }
+              example: { reference: TX-001, amountMinor: 20000, status: Suspense, createdAt: '2026-01-15T10:00:00Z', completedAt: null }
+        '200':
+          description: Replay of an earlier creation; the transaction in its current state, even if final
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaction' }
+              example: { reference: TX-001, amountMinor: 20000, status: Committed, createdAt: '2026-01-15T10:00:00Z', completedAt: '2026-01-15T10:06:00Z' }
+        '400':
+          description: Invalid input; nothing was recorded
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                invalidRequest:
+                  summary: Body missing, malformed, not an object or not sent as JSON
+                  value: { title: The request body must be a JSON object., status: 400, code: invalid_request }
+                invalidReference:
+                  summary: Reference missing or in the wrong format
+                  value: { title: The reference is invalid., status: 400, code: invalid_reference }
+                invalidAmount:
+                  summary: Amount missing, not positive, or written as "20000", 200.5, 20000.0 or 2e4
+                  value: { title: The amount must be a positive whole number of cents., status: 400, code: invalid_amount }
+        '409':
+          description: Rejected by a business rule; nothing was recorded
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                referenceConflict:
+                  value: { title: The reference is already used with a different amount., status: 409, code: reference_conflict }
+                insufficientFunds:
+                  value: { title: The amount exceeds the available balance., status: 409, code: insufficient_funds }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/suspenses/{reference}/commit:
+    parameters:
+      - $ref: '#/components/parameters/Reference'
+    post:
+      tags: [Suspenses]
+      operationId: commitSuspense
+      summary: Finalize an active suspense in full
+      responses:
+        '200':
+          description: Committed now, or already committed earlier
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaction' }
+              example: { reference: TX-001, amountMinor: 20000, status: Committed, createdAt: '2026-01-15T10:00:00Z', completedAt: '2026-01-15T10:06:00Z' }
+        '400': { $ref: '#/components/responses/InvalidPathReference' }
+        '404': { $ref: '#/components/responses/UnknownReference' }
+        '409':
+          description: The suspense was already unwound
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { title: The suspense has already been unwound., status: 409, code: already_unwound }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/suspenses/{reference}/unwind:
+    parameters:
+      - $ref: '#/components/parameters/Reference'
+    post:
+      tags: [Suspenses]
+      operationId: unwindSuspense
+      summary: Release an active suspense in full
+      responses:
+        '200':
+          description: Unwound now, or already unwound earlier
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaction' }
+              example: { reference: TX-001, amountMinor: 20000, status: Unwound, createdAt: '2026-01-15T10:00:00Z', completedAt: '2026-01-15T10:06:00Z' }
+        '400': { $ref: '#/components/responses/InvalidPathReference' }
+        '404': { $ref: '#/components/responses/UnknownReference' }
+        '409':
+          description: The suspense was already committed
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              example: { title: The suspense has already been committed., status: 409, code: already_committed }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  parameters:
+    Reference:
+      name: reference
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Reference' }
+      example: TX-001
+  schemas:
+    Reference:
+      type: string
+      description: Case-sensitive. Never trimmed or altered. The values "." and ".." are not allowed.
+      minLength: 1
+      maxLength: 100
+      pattern: '^(?!\.{1,2}$)[A-Za-z0-9._~-]+$'
+    AmountMinor:
+      type: integer
+      format: int64
+      minimum: 1
+      description: Amount in cents, written without a fraction or exponent. 20000.0 and 2e4 are rejected.
+    Ledger:
+      type: object
+      required: [currency, bookedMinor, reservedMinor, availableMinor]
+      properties:
+        currency: { type: string, enum: [EUR] }
+        bookedMinor: { type: integer, format: int64, minimum: 0 }
+        reservedMinor: { type: integer, format: int64, minimum: 0, description: Total of all active suspenses }
+        availableMinor: { type: integer, format: int64, minimum: 0, description: Booked less reserved }
+    CreateSuspense:
+      type: object
+      description: Additional fields are ignored.
+      required: [reference, amountMinor]
+      properties:
+        reference: { $ref: '#/components/schemas/Reference' }
+        amountMinor: { $ref: '#/components/schemas/AmountMinor' }
+    TransactionStatus:
+      type: string
+      enum: [Suspense, Committed, Unwound]
+    Transaction:
+      type: object
+      required: [reference, amountMinor, status, createdAt, completedAt]
+      properties:
+        reference: { $ref: '#/components/schemas/Reference' }
+        amountMinor: { $ref: '#/components/schemas/AmountMinor' }
+        status: { $ref: '#/components/schemas/TransactionStatus' }
+        createdAt: { type: string, format: date-time, description: UTC }
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: UTC time of the commit or unwind; null while the status is Suspense
+    ErrorCode:
+      type: string
+      enum:
+        - invalid_request
+        - invalid_reference
+        - invalid_amount
+        - unknown_reference
+        - reference_conflict
+        - insufficient_funds
+        - already_committed
+        - already_unwound
+        - ledger_unavailable
+        - internal_error
+    Problem:
+      type: object
+      description: Never contains internal details.
+      required: [title, status, code]
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        code: { $ref: '#/components/schemas/ErrorCode' }
+  responses:
+    InvalidPathReference:
+      description: The reference in the path is not valid
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { title: The reference is invalid., status: 400, code: invalid_reference }
+    UnknownReference:
+      description: No transaction has this reference
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { title: No suspense exists with this reference., status: 404, code: unknown_reference }
+    InternalError:
+      description: Unexpected failure
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { title: An unexpected error occurred., status: 500, code: internal_error }
+    Unavailable:
+      description: |
+        The data store cannot be reached, or the outcome could not be confirmed.
+        Repeating the same request is safe.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { title: The ledger is temporarily unavailable. Try again., status: 503, code: ledger_unavailable }
