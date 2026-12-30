@@ -1,5 +1,6 @@
 using Ledger.Api;
 using Ledger.Api.Data;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -11,6 +12,7 @@ builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddDbContext<LedgerDb>((services, options) => options.UseNpgsql(services.GetRequiredService<NpgsqlDataSource>()));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<LedgerService>();
+builder.Services.AddSingleton<OperationLog>();
 
 var app = builder.Build();
 
@@ -21,7 +23,10 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 app.UseExceptionHandler(handler => handler.Run(context =>
-    ErrorCodes.ToProblem(ErrorCodes.InternalError).ExecuteAsync(context)));
+{
+    var exception = context.Features.Get<IExceptionHandlerFeature>()!.Error;
+    return ErrorCodes.ToProblem(DatabaseOutage.ToErrorCode(exception)).ExecuteAsync(context);
+}));
 
 app.MapLedger();
 
@@ -33,7 +38,7 @@ app.MapGet("/health", async (NpgsqlDataSource db, ILogger<Program> log, Cancella
         await command.ExecuteScalarAsync(ct);
         return Results.Ok(new { status = "healthy" });
     }
-    catch (Exception e) when (e is NpgsqlException or TimeoutException)
+    catch (Exception e) when (DatabaseOutage.ToErrorCode(e) == ErrorCodes.LedgerUnavailable)
     {
         log.LogWarning("Health check failed: {Reason}", e.Message);
         return Results.Json(new { status = "unhealthy" }, statusCode: StatusCodes.Status503ServiceUnavailable);

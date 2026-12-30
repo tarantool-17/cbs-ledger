@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Ledger.Api;
 
 /// <summary>Outcome of an operation: a transaction on success, or an error code from the contract.</summary>
-public sealed record OperationResult(SuspenseTransaction? Transaction, string? Error = null, bool Created = false)
+public sealed record OperationResult(SuspenseTransaction? Transaction, string? Error = null, bool Created = false, bool Replayed = false)
 {
     public static OperationResult Rejected(string error) => new(null, error);
 }
@@ -24,7 +24,7 @@ public sealed class LedgerService(LedgerDb db, TimeProvider clock)
             var existing = await FindAsync(reference);
             if (existing is not null)
                 return existing.AmountMinor == amountMinor
-                    ? new OperationResult(existing)
+                    ? new OperationResult(existing, Replayed: true)
                     : OperationResult.Rejected(ErrorCodes.ReferenceConflict);
 
             if (amountMinor > ledger.AvailableMinor)
@@ -48,7 +48,7 @@ public sealed class LedgerService(LedgerDb db, TimeProvider clock)
                 return OperationResult.Rejected(ErrorCodes.UnknownReference);
 
             if (transaction.Status == target)
-                return new OperationResult(transaction);
+                return new OperationResult(transaction, Replayed: true);
 
             if (transaction.Status != TransactionStatus.Suspense)
                 return OperationResult.Rejected(transaction.Status == TransactionStatus.Committed
@@ -70,7 +70,7 @@ public sealed class LedgerService(LedgerDb db, TimeProvider clock)
     private async Task<OperationResult> WithLockedLedgerAsync(Func<LedgerAccount, Task<OperationResult>> decide)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var ledger = (await db.Ledger.FromSql($"SELECT * FROM ledger FOR UPDATE").ToListAsync()).Single();
+        var ledger = (await db.Ledger.FromSql($"SELECT * FROM ledger WHERE id = {LedgerAccount.SingleId} FOR UPDATE").ToListAsync()).Single();
 
         var result = await decide(ledger);
 

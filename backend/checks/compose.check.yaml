@@ -1,0 +1,15 @@
+# Added to ../../compose.yaml by check.sh. Nothing is published to the host.
+services:
+  api:
+    ports: !reset []
+
+  client:
+    image: node:26-alpine
+    profiles: [check]
+    init: true
+    environment:
+      API: http://api:8080
+      TARGET_MS: ${TARGET_MS:-200}
+    volumes:
+      - ./backend/checks:/checks:ro
+    entrypoint: ["node", "/checks/client.mjs"]

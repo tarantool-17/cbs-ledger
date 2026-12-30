@@ -11,11 +11,17 @@ public static class ErrorCodes
     public const string InsufficientFunds = "insufficient_funds";
     public const string AlreadyCommitted = "already_committed";
     public const string AlreadyUnwound = "already_unwound";
+    public const string LedgerUnavailable = "ledger_unavailable";
     public const string InternalError = "internal_error";
 
     public static IResult ToProblem(string code)
     {
-        var (status, title) = code switch
+        var (status, title) = Describe(code);
+        return Results.Json(new { title, status, code }, contentType: "application/problem+json", statusCode: status);
+    }
+
+    public static (int Status, string Title) Describe(string code) =>
+        code switch
         {
             InvalidRequest => (400, "The request body must be a JSON object."),
             InvalidReference => (400, "The reference is invalid."),
@@ -25,8 +31,7 @@ public static class ErrorCodes
             InsufficientFunds => (409, "The amount exceeds the available balance."),
             AlreadyCommitted => (409, "The suspense has already been committed."),
             AlreadyUnwound => (409, "The suspense has already been unwound."),
+            LedgerUnavailable => (503, "The ledger is temporarily unavailable. Try again."),
             _ => (500, "An unexpected error occurred."),
         };
-        return Results.Json(new { title, status, code }, contentType: "application/problem+json", statusCode: status);
-    }
 }
