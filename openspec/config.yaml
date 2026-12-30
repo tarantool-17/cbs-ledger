@@ -1,0 +1,11 @@
+schema: spec-driven
+
+context: |
+  Work is sliced as if for one backend and one frontend developer. Backend changes
+  stay in backend/, frontend changes in frontend/. contracts/openapi.yaml is the only
+  thing they share; changing it needs its own change.
+  Specs cite the brief's requirement IDs (BR-xx, NFR-xx, FR-xx).
+
+rules:
+  proposal:
+    - Keep it short and state what is out of scope
